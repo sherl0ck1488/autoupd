@@ -18,6 +18,90 @@ ffi.cdef[[
     int MultiByteToWideChar(unsigned int CodePage, unsigned long dwFlags, const char* lpMultiByteStr, int cbMultiByte, wchar_t* lpWideCharStr, int cchWideChar);
 ]]
 
+script_name("USB tools")
+script_version("1.2")
+
+local dlstatus = require("moonloader").download_status
+
+local UPDATE_JSON_URL = "https://raw.githubusercontent.com/sherl0ck1488/autoupd/refs/heads/main/version.json"
+local SCRIPT_PATH     = thisScript().path
+local JSON_TEMP_PATH  = getWorkingDirectory() .. "\\usb_update.json"
+
+local isUpdateChecked = false
+
+function checkUpdates()
+	if doesFileExist(JSON_TEMP_PATH) then
+		os.remove(JSON_TEMP_PATH)
+	end
+
+	downloadUrlToFile(UPDATE_JSON_URL, JSON_TEMP_PATH, function(id, status)
+		if status == dlstatus.STATUSEX_ENDDOWNLOAD then
+			local f = io.open(JSON_TEMP_PATH, "r")
+			if f then
+				local content = f:read("*a")
+				f:close()
+				os.remove(JSON_TEMP_PATH)
+
+				local latestVer = content:match('"latest"%s*:%s*"([^"]+)"')
+				if latestVer and tostring(latestVer) ~= tostring(thisScript().version) then
+					sampAddChatMessage("{f29746}[USB Helper]{FFFFFF} Доступна новая версия скрипта ({9aff6b}v" .. tostring(latestVer) .. "{FFFFFF}). Введите {f29746}/update{FFFFFF} для обновления.", -1)
+				end
+			end
+		end
+	end)
+end
+
+
+function cmdUpdate()
+	sampAddChatMessage("{f29746}[USB Helper]{FFFFFF} Проверяю наличие обновлений...", -1)
+
+	if doesFileExist(JSON_TEMP_PATH) then
+		os.remove(JSON_TEMP_PATH)
+	end
+
+	downloadUrlToFile(UPDATE_JSON_URL, JSON_TEMP_PATH, function(id, status, p1, p2)
+		if status == dlstatus.STATUSEX_ENDDOWNLOAD then
+			local f = io.open(JSON_TEMP_PATH, "r")
+			if not f then
+				sampAddChatMessage("{f29746}[USB Helper]{FFFFFF} {ff7a7a}Не удалось скачать файл обновлений.", -1)
+				return
+			end
+
+			local content = f:read("*a")
+			f:close()
+			os.remove(JSON_TEMP_PATH)
+
+			local latestVer = content:match('"latest"%s*:%s*"([^"]+)"')
+			local downloadLink = content:match('"url"%s*:%s*"([^"]+)"') or content:match('"updateurl"%s*:%s*"([^"]+)"')
+
+			if not latestVer or not downloadLink then
+				sampAddChatMessage("{f29746}[USB Helper]{FFFFFF} {ff7a7a}Не найдена версия или ссылка в файле обновлений.", -1)
+				return
+			end
+
+			if tostring(latestVer) == tostring(thisScript().version) then
+				sampAddChatMessage("{f29746}[USB Helper]{FFFFFF} У вас уже установлена последняя версия ({9aff6b}v" .. tostring(thisScript().version) .. "{FFFFFF}).", -1)
+				return
+			end
+
+			sampAddChatMessage("{f29746}[USB Helper]{FFFFFF} Скачиваю версию {9aff6b}v" .. tostring(latestVer) .. "{FFFFFF}...", -1)
+			lua_thread.create(function()
+				wait(100)
+				downloadUrlToFile(downloadLink, SCRIPT_PATH, function(id2, status2)
+					if status2 == dlstatus.STATUSEX_ENDDOWNLOAD then
+						sampAddChatMessage("{f29746}[USB Helper]{FFFFFF} Обновление успешно установлено! Перезагружаю скрипт...", -1)
+						thisScript():reload()
+					end
+				end)
+			end)
+		end
+	end)
+end
+
+
+
+
+
 --========================================================================================================
 
 --переменные имгуи окон
@@ -1517,6 +1601,7 @@ end
 			sampAddChatMessage("[USB]: {FFFFFF}Игрок {f29746}" .. nick .. " [" .. playerId .. "] {FFFFFF}добавлен в трэкинг.", 0x444444)
 		end
 	end)
+	sampRegisterChatCommand("update", cmdUpdate)
 	sampRegisterChatCommand("rap", raport)
 	sampRegisterChatCommand("mst", showSupplyHistory)
 		sampRegisterChatCommand("stels", function ()
@@ -3227,6 +3312,11 @@ function events.onShowDialog(dialogId, style, title, button1, button2, text)
         sampSendDialogResponse(dialogId, 0, -1, "") -- Закрываем диалог на сервере
         return false -- Полностью скрываем диалог от глаз игрока
     end
+-- инфа по обновлению
+if not isUpdateChecked then
+	isUpdateChecked = true
+	checkUpdates()
+end
 --получение складов /gwa
 	if dialogId == 32700 and title:find("Склады организаций") then
         -- ЕСЛИ флаг авто-запроса активен, то парсим данные и Скрываем диалог
